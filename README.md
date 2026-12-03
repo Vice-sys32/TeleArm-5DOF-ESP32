@@ -41,4 +41,4 @@ http://localhost:8080
 5. Once connected, the dashboard switches to live telemetry:
    - Moving the sliders sends target angles to the servos.
    - Live angles reflect actual servo positions.
-   - Clicking **DETENER MOVIMIENTO** or **STOP** triggers an emergency stop (`/kill`).
+   - Clicking **STOP** triggers an emergency stop (`/kill`).
