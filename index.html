@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TELEARM STUDIO — 5-DOF Robotic Arm Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2.4">
+</head>
+
+<body>
+
+  <!-- Toast Notifications -->
+  <div id="toastContainer"></div>
+
+  <!-- ═══════════════════════════════════════════════════
+       HEADER: Connection | Brand | Actions
+       ═══════════════════════════════════════════════════ -->
+  <header class="app-header">
+
+    <!-- TOP-LEFT: Wi-Fi Connection Box -->
+    <div class="conn-box">
+      <div class="conn-box-top">
+        <span class="conn-box-label">SELECT PORT / LINK</span>
+        <span class="conn-mode-badge" id="connModeBadge">WI-FI</span>
+      </div>
+      <div class="conn-row">
+        <input id="wifiIpInput" type="text" class="conn-input" value="192.168.4.1" spellcheck="false"
+          placeholder="ESP32 IP">
+        <button id="btnConnectWifi" class="conn-btn">CONNECT</button>
+      </div>
+      <div class="conn-status-row">
+        <span id="espStatusText">ESP32: DISCONNECTED</span>
+        <span id="txCountText">TX: 0</span>
+      </div>
+    </div>
+
+    <!-- TOP-CENTER: Brand -->
+    <div class="brand">
+      <span class="brand-word">TELEARM</span>
+      <svg class="brand-hex" viewBox="0 0 48 48" fill="none">
+        <polygon points="24,4 42,14.5 42,33.5 24,44 6,33.5 6,14.5" stroke="#121214" stroke-width="3.5" fill="none" />
+        <path d="M24 4V24M24 24L42 14.5M24 24L6 33.5" stroke="#121214" stroke-width="3.5" stroke-linecap="square" />
+        <polygon points="24,13 33,18 24,23 15,18" fill="#121214" />
+      </svg>
+      <span class="brand-word">STUDIO</span>
+    </div>
+
+    <!-- TOP-RIGHT: Buttons -->
+    <div class="header-right">
+      <button id="btnSettings" class="outline-btn">SETTINGS</button>
+      <button id="btnEstop" class="solid-btn">FREEZE</button>
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════
+       MAIN WORKSPACE: Left | Center | Right
+       ═══════════════════════════════════════════════════ -->
+  <main class="workspace">
+
+    <!-- LEFT COLUMN -->
+    <aside class="col-left">
+
+      <button id="btnSavePose" class="solid-btn full-w">
+        SAVE POSITION&nbsp;<span class="badge" id="savedCountBadge">0</span>
+      </button>
+
+      <button id="btnPlayPoses" class="solid-btn full-w">
+        <span id="playPosesText">PLAY MOVEMENTS</span>
+      </button>
+
+      <button id="btnStopPoses" class="solid-btn full-w">STOP MOVEMENT</button>
+
+      <div class="col-divider"></div>
+
+      <!-- Control Modes -->
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <span>CONTROL MODES</span>
+          <span id="activeModeBadge" class="bold">MANUAL</span>
+        </div>
+        <button id="btnHandControl" class="solid-btn full-w">HAND TRACKING</button>
+        <button id="btnMouseControl" class="outline-btn full-w">MOUSE TRACKING</button>
+        <button id="btnGamepadControl" class="outline-btn full-w"
+          onclick="window.toggleGamepadMode &amp;&amp; window.toggleGamepadMode()">CONTROLLER</button>
+      </div>
+
+      <div class="col-divider"></div>
+
+      <!-- Step Duration draggable bar -->
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <span>STEP DURATION</span>
+          <span id="stepDurVal">900 ms</span>
+        </div>
+        <div class="mini-track" id="stepDurTrack" title="Drag to adjust playback step duration">
+          <div class="mini-fill" id="stepDurFill" style="width:28%;"></div>
+          <span class="mini-text">900 ms</span>
+        </div>
+      </div>
+
+      <!-- Max Speed draggable bar -->
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <span>MAX SPEED</span>
+          <span id="maxSpeedVal">120 °/s</span>
+        </div>
+        <div class="mini-track" id="maxSpeedTrack" title="Drag to adjust max servo speed (10–600 °/s)">
+          <div class="mini-fill" id="maxSpeedFill" style="width:19%;"></div>
+          <span class="mini-text">120 °/s</span>
+        </div>
+      </div>
+
+      <!-- Acceleration draggable bar & Toggle Button -->
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <span>ACCELERATION</span>
+          <span id="accelVal">450</span>
+        </div>
+        <div class="mini-track" id="accelTrack" title="Drag to adjust servo acceleration (50–1000)">
+          <div class="mini-fill" id="accelFill" style="width:42%;"></div>
+          <span class="mini-text">450</span>
+        </div>
+        <button id="btnToggleAccel" class="solid-btn full-w active-live"
+          style="margin-top:2px; padding:6px 12px; font-size:9.5px;">
+          ACCELERATION: ON
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- CENTER COLUMN -->
+    <section class="col-center">
+      <div class="center-stage" id="centerStage">
+
+        <!-- Leader Lines Overlay (absolute, z-index above arm, connects joint markers to gauge bars) -->
+        <svg id="leaderLinesSvg" class="leader-svg" aria-hidden="true" overflow="visible"></svg>
+
+        <!-- ARM SVG (Expanded viewBox: -40 -40 340 490 ensures jaws & joints never cut off) -->
+        <div class="arm-wrap" id="armWrap">
+          <svg id="robotArmSvg" viewBox="-40 -40 340 490" fill="none" class="arm-svg">
+            <!-- Ground Shadow -->
+            <ellipse cx="130" cy="410" rx="88" ry="11" fill="rgba(18,18,20,0.13)" />
+
+            <!-- Tripod Feet -->
+            <polygon points="76,388 24,404 84,399" fill="#18181b" />
+            <polygon points="184,388 236,404 176,399" fill="#18181b" />
+            <polygon points="106,396 70,416 117,401" fill="#27272a" />
+            <polygon points="154,396 190,416 143,401" fill="#27272a" />
+
+            <!-- Base Turntable (Joint 0: BASE) -->
+            <rect x="85" y="348" width="90" height="43" rx="5" fill="#f8f8fa" stroke="#121214" stroke-width="2.5" />
+            <rect x="85" y="376" width="90" height="14" rx="2" fill="#18181b" />
+            <line id="svgBaseTick" x1="130" y1="350" x2="130" y2="374" stroke="#121214" stroke-width="3" />
+            <!-- Base joint anchor marker -->
+            <circle id="jNode_base" cx="130" cy="362" r="4" fill="#121214" stroke="#f4f4f6" stroke-width="1.5" />
+
+            <!-- Shoulder Group (Joint 1: SHOULDER) -->
+            <g id="svgShoulderGroup" transform="rotate(0, 130, 328)">
+              <rect x="105" y="296" width="50" height="50" rx="13" fill="#18181b" />
+              <circle cx="130" cy="321" r="15" fill="#f4f4f6" stroke="#121214" stroke-width="2.5" />
+              <circle cx="130" cy="321" r="6" fill="#18181b" />
+              <!-- Shoulder joint anchor marker -->
+              <circle id="jNode_shoulder" cx="130" cy="321" r="4" fill="#121214" stroke="#f4f4f6" stroke-width="1.5" />
+
+              <!-- Bicep Link -->
+              <path d="M109 312 L103 224 C103 210 157 210 157 224 L151 312 Z" fill="#18181b" />
+              <rect x="122" y="234" width="16" height="52" rx="3" fill="#2e2e34" />
+
+              <!-- Elbow Group (Joint 2: ELBOW) -->
+              <g id="svgElbowGroup" transform="rotate(0, 130, 214)">
+                <circle cx="130" cy="214" r="21" fill="#f8f8fa" stroke="#121214" stroke-width="2.5" />
+                <circle cx="130" cy="214" r="8" fill="#18181b" />
+                <!-- Elbow joint anchor marker -->
+                <circle id="jNode_elbow" cx="130" cy="214" r="4" fill="#121214" stroke="#f4f4f6" stroke-width="1.5" />
+
+                <!-- Forearm Link -->
+                <path d="M112 202 L115 120 L145 120 L148 202 Z" fill="#f8f8fa" stroke="#121214" stroke-width="2.5" />
+                <rect x="122" y="138" width="16" height="42" rx="2" fill="#18181b" />
+
+                <!-- Wrist / Claw pitch (Joint 3: CLAW up/down) -->
+                <g id="svgClawGroup" transform="rotate(0, 130, 112)">
+                  <rect x="115" y="98" width="30" height="22" rx="4" fill="#18181b" />
+                  <rect x="119" y="86" width="22" height="12" rx="2" fill="#f8f8fa" stroke="#121214" stroke-width="2" />
+                  <!-- Claw joint anchor marker -->
+                  <circle id="jNode_claw" cx="130" cy="92" r="4" fill="#121214" stroke="#f4f4f6" stroke-width="1.5" />
+
+                  <!-- Gripper Jaws (Joint 4: GRIPPER pinch) -->
+                  <g id="svgGripperGroup">
+                    <!-- Left Jaw -->
+                    <g id="svgLeftJaw" transform="rotate(-14, 120, 86)">
+                      <path d="M120 86 L96 60 L104 26 L115 28 L110 56 L124 80 Z" fill="#f8f8fa" stroke="#121214"
+                        stroke-width="2.2" stroke-linejoin="round" />
+                      <polygon points="104,26 115,28 112,44 101,42" fill="#18181b" />
+                    </g>
+                    <!-- Right Jaw -->
+                    <g id="svgRightJaw" transform="rotate(14, 140, 86)">
+                      <path d="M140 86 L164 60 L156 26 L145 28 L150 56 L136 80 Z" fill="#f8f8fa" stroke="#121214"
+                        stroke-width="2.2" stroke-linejoin="round" />
+                      <polygon points="156,26 145,28 148,44 159,42" fill="#18181b" />
+                    </g>
+                    <!-- Gripper pivot + anchor marker -->
+                    <circle id="jNode_gripper" cx="130" cy="84" r="4" fill="#121214" stroke="#f4f4f6"
+                      stroke-width="1.5" />
+                  </g>
+                </g><!-- /svgClawGroup -->
+
+              </g><!-- /svgElbowGroup -->
+            </g><!-- /svgShoulderGroup -->
+          </svg>
+        </div>
+
+        <!-- BARS: 5 horizontal block bars (Gripper, Claw, Elbow, Shoulder, Base — top to bottom) -->
+        <div class="bars-wrap" id="barsWrap">
+
+          <!-- GRIPPER (pinch) min:20 max:135 -->
+          <div class="bar-row" id="barRow_gripper">
+            <div class="block-track" id="barTrack_gripper" data-key="gripper">
+              <div class="block-fill" id="barFill_gripper" style="width:60.9%"></div>
+              <span class="block-val" id="barVal_gripper">90.00</span>
+              <span class="block-label">GRIPPER</span>
+            </div>
+          </div>
+
+          <!-- CLAW (pitch) min:60 max:160 -->
+          <div class="bar-row" id="barRow_claw">
+            <div class="block-track" id="barTrack_claw" data-key="claw">
+              <div class="block-fill" id="barFill_claw" style="width:30%"></div>
+              <span class="block-val" id="barVal_claw">90.00</span>
+              <span class="block-label">CLAW</span>
+            </div>
+          </div>
+
+          <!-- ELBOW min:0 max:180 -->
+          <div class="bar-row" id="barRow_elbow">
+            <div class="block-track" id="barTrack_elbow" data-key="elbow">
+              <div class="block-fill" id="barFill_elbow" style="width:50%"></div>
+              <span class="block-val" id="barVal_elbow">90.00</span>
+              <span class="block-label">ELBOW</span>
+            </div>
+          </div>
+
+          <!-- SHOULDER min:0 max:180 -->
+          <div class="bar-row" id="barRow_shoulder">
+            <div class="block-track" id="barTrack_shoulder" data-key="shoulder">
+              <div class="block-fill" id="barFill_shoulder" style="width:50%"></div>
+              <span class="block-val" id="barVal_shoulder">90.00</span>
+              <span class="block-label">SHOULDER</span>
+            </div>
+          </div>
+
+          <!-- BASE min:0 max:180 -->
+          <div class="bar-row" id="barRow_base">
+            <div class="block-track" id="barTrack_base" data-key="base">
+              <div class="block-fill" id="barFill_base" style="width:50%"></div>
+              <span class="block-val" id="barVal_base">90.00</span>
+              <span class="block-label">BASE</span>
+            </div>
+          </div>
+
+        </div><!-- /bars-wrap -->
+
+        <!-- HAND TRACKING PANEL (Sleek Camera with Direct On-Hand HUD) -->
+        <div id="handTrackPanel" class="hand-track-panel" style="display:none;">
+          <video id="htVideo" playsinline autoplay muted style="display:none;"></video>
+          <canvas id="htCanvas" class="ht-canvas"></canvas>
+
+          <!-- Floating HUD Controls directly on top of camera canvas -->
+          <div class="ht-hud-top">
+            <span class="ht-hud-badge warn" id="htStateBadge">SHOW HANDS</span>
+            <div class="ht-hud-actions">
+              <button id="btnHtCalibrate" class="ht-hud-btn" title="Press C to calibrate">CALIBRATE (C)</button>
+              <button id="btnHtClose" class="ht-hud-btn ht-close-btn" title="Exit Hand Tracking">✕</button>
+            </div>
+          </div>
+
+          <!-- Calibration progress line on top edge -->
+          <div class="ht-cal-track" title="Steady Hold Calibration Progress">
+            <div class="ht-cal-fill" id="htCalFill"></div>
+          </div>
+        </div>
+
+        <!-- GAMEPAD / CONTROLLER PANEL (Industrial Cockpit Console) -->
+        <div id="gamepadPanel" class="gamepad-panel" style="display:none;">
+          <!-- Top Console Bar -->
+          <div class="pad-panel-header">
+            <div class="pad-status-wrap">
+              <span class="pad-status-dot" id="padStatusDot"></span>
+              <span class="pad-status-text" id="padStatusText">CONTROLLER READY</span>
+            </div>
+            <div class="pad-header-center">
+              <span id="padRawInputs" class="pad-action-live">ACTIVE: READY</span>
+              <span id="padModeInfo" class="pad-sub-mode">XINPUT (STANDARD)</span>
+            </div>
+            <div class="pad-header-actions">
+              <div class="pad-sens-pill" title="Press D-Pad ▲ or ▼ on controller to adjust sensitivity">
+                <span class="pad-sens-label">SENS:</span>
+                <span id="padSensVal">0.60×</span>
+                <span class="pad-sens-keys"><kbd>▲</kbd><kbd>▼</kbd></span>
+              </div>
+              <button id="btnPadClose" class="ht-hud-btn ht-close-btn" title="Exit Controller Mode">✕</button>
+            </div>
+          </div>
+
+          <!-- Bottom Console Content: Animated SVG (Left) + Keybind Grid (Right) -->
+          <div class="pad-content-row">
+            <div class="pad-svg-wrap">
+              <svg id="gamepadSvg" viewBox="0 0 320 230" fill="none" class="gamepad-svg">
+                <!-- Triggers & Bumpers -->
+                <g id="pad_l2_group">
+                  <path id="pad_btn_l2" class="pad-elem pad-trigger"
+                    d="M112 10 C112 4, 126 4, 126 10 L126 26 C126 30, 112 30, 112 26 Z" fill="#ffffff" stroke="#121214"
+                    stroke-width="2" />
+                  <text x="119" y="19" class="pad-text-mini">LT</text>
+                </g>
+                <g id="pad_l1_group">
+                  <rect id="pad_btn_l1" class="pad-elem pad-bumper" x="105" y="32" width="28" height="9" rx="3.5"
+                    fill="#ffffff" stroke="#121214" stroke-width="2" />
+                  <text x="119" y="38" class="pad-text-mini" id="pad_txt_l1">LB</text>
+                </g>
+
+                <g id="pad_r2_group">
+                  <path id="pad_btn_r2" class="pad-elem pad-trigger"
+                    d="M194 10 C194 4, 208 4, 208 10 L208 26 C208 30, 194 30, 194 26 Z" fill="#ffffff" stroke="#121214"
+                    stroke-width="2" />
+                  <text x="201" y="19" class="pad-text-mini">RT</text>
+                </g>
+                <g id="pad_r1_group">
+                  <rect id="pad_btn_r1" class="pad-elem pad-bumper" x="187" y="32" width="28" height="9" rx="3.5"
+                    fill="#ffffff" stroke="#121214" stroke-width="2" />
+                  <text x="201" y="38" class="pad-text-mini" id="pad_txt_r1">RB</text>
+                </g>
+
+                <!-- Controller Body Shell -->
+                <path id="pad_body"
+                  d="M90 46 C115 44, 205 44, 230 46 C255 48, 275 75, 275 125 C275 168, 258 212, 238 212 C222 212, 208 178, 195 160 C175 164, 145 164, 125 160 C112 178, 98 212, 82 212 C62 212, 45 168, 45 125 C45 75, 65 48, 90 46 Z"
+                  fill="#ffffff" stroke="#121214" stroke-width="2" />
+                <!-- Grip Contour Lines -->
+                <path d="M58 126 C82 144, 112 156, 125 160" stroke="#d4d4d8" stroke-width="1.5" fill="none" />
+                <path d="M262 126 C238 144, 208 156, 195 160" stroke="#d4d4d8" stroke-width="1.5" fill="none" />
+
+                <!-- Left Stick (Top Left) -->
+                <circle cx="112" cy="98" r="22" stroke="#d4d4d8" stroke-width="1.8" fill="#f4f4f5" />
+                <circle id="pad_stick_l" class="pad-elem pad-stick" cx="112" cy="98" r="14" stroke="#121214"
+                  stroke-width="2" fill="#ffffff" />
+                <circle cx="112" cy="98" r="7" stroke="#a1a1aa" stroke-width="1" fill="none" pointer-events="none" />
+
+                <!-- D-Pad (Bottom Middle-Left) -->
+                <circle cx="140" cy="144" r="19" stroke="#e4e4e7" stroke-width="1.5" fill="#fcfcfd" />
+                <path id="pad_dpad_up" class="pad-elem pad-dpad"
+                  d="M136 128 L144 128 C146 128, 146 137, 143 138 C140 138, 140 138, 137 138 C134 137, 134 128, 136 128 Z"
+                  fill="#ffffff" stroke="#121214" stroke-width="1.8" />
+                <path id="pad_dpad_down" class="pad-elem pad-dpad"
+                  d="M136 160 L144 160 C146 160, 146 151, 143 150 C140 150, 140 150, 137 150 C134 151, 134 160, 136 160 Z"
+                  fill="#ffffff" stroke="#121214" stroke-width="1.8" />
+                <path id="pad_dpad_left" class="pad-elem pad-dpad"
+                  d="M124 140 L124 148 C124 150, 133 150, 134 147 C134 144, 134 144, 134 141 C133 138, 124 138, 124 140 Z"
+                  fill="#ffffff" stroke="#121214" stroke-width="1.8" />
+                <path id="pad_dpad_right" class="pad-elem pad-dpad"
+                  d="M156 140 L156 148 C156 150, 147 150, 146 147 C146 144, 146 144, 146 141 C147 138, 156 138, 156 140 Z"
+                  fill="#ffffff" stroke="#121214" stroke-width="1.8" />
+
+                <!-- Right Stick (Bottom Middle-Right) -->
+                <circle cx="198" cy="144" r="22" stroke="#d4d4d8" stroke-width="1.8" fill="#f4f4f5" />
+                <circle id="pad_stick_r" class="pad-elem pad-stick" cx="198" cy="144" r="14" stroke="#121214"
+                  stroke-width="2" fill="#ffffff" />
+                <circle cx="198" cy="144" r="7" stroke="#a1a1aa" stroke-width="1" fill="none" pointer-events="none" />
+
+                <!-- Action Buttons (Top Right) -->
+                <circle cx="224" cy="98" r="21" stroke="#e4e4e7" stroke-width="1.5" fill="#fcfcfd" />
+                <!-- X Button (Left) -->
+                <g id="pad_btn_x_group">
+                  <circle id="pad_btn_x" class="pad-elem pad-button" cx="211" cy="98" r="7" fill="#ffffff"
+                    stroke="#121214" stroke-width="1.8" />
+                  <text id="pad_txt_x" x="211" y="100.5" class="pad-text">X</text>
+                </g>
+                <!-- Y Button (Top) -->
+                <g id="pad_btn_y_group">
+                  <circle id="pad_btn_y" class="pad-elem pad-button" cx="224" cy="85" r="7" fill="#ffffff"
+                    stroke="#121214" stroke-width="1.8" />
+                  <text id="pad_txt_y" x="224" y="87.5" class="pad-text">Y</text>
+                </g>
+                <!-- B Button (Right) -->
+                <g id="pad_btn_b_group">
+                  <circle id="pad_btn_b" class="pad-elem pad-button" cx="237" cy="98" r="7" fill="#ffffff"
+                    stroke="#121214" stroke-width="1.8" />
+                  <text id="pad_txt_b" x="237" y="100.5" class="pad-text">B</text>
+                </g>
+                <!-- A Button (Bottom) -->
+                <g id="pad_btn_a_group">
+                  <circle id="pad_btn_a" class="pad-elem pad-button" cx="224" cy="111" r="7" fill="#ffffff"
+                    stroke="#121214" stroke-width="1.8" />
+                  <text id="pad_txt_a" x="224" y="113.5" class="pad-text">A</text>
+                </g>
+
+                <!-- Center Select / Start (90° All Home) -->
+                <circle id="pad_btn_select" class="pad-elem pad-center" cx="150" cy="98" r="4.5" fill="#ffffff"
+                  stroke="#121214" stroke-width="1.8" />
+                <circle id="pad_btn_start" class="pad-elem pad-center" cx="180" cy="98" r="4.5" fill="#ffffff"
+                  stroke="#121214" stroke-width="1.8" />
+              </svg>
+            </div>
+
+            <!-- Live Keybind Guide & Feedback Grid (4 cols x 2 rows) -->
+            <div class="pad-guide-grid">
+              <div class="pad-guide-item" id="guide_grip_close">
+                <span class="pad-guide-keys"><kbd>LB</kbd> (HOLD)</span>
+                <span class="pad-guide-action">CLOSE CLAW (20°)</span>
+              </div>
+              <div class="pad-guide-item" id="guide_grip_open">
+                <span class="pad-guide-keys"><kbd>RB</kbd> (HOLD)</span>
+                <span class="pad-guide-action">OPEN CLAW (135°)</span>
+              </div>
+              <div class="pad-guide-item" id="guide_shoulder">
+                <span class="pad-guide-keys"><kbd>X</kbd> + <kbd>LS ↑↓</kbd></span>
+                <span class="pad-guide-action">SHOULDER</span>
+              </div>
+              <div class="pad-guide-item" id="guide_elbow">
+                <span class="pad-guide-keys"><kbd>A</kbd> + <kbd>LS ↑↓</kbd></span>
+                <span class="pad-guide-action">ELBOW</span>
+              </div>
+              <div class="pad-guide-item" id="guide_claw">
+                <span class="pad-guide-keys"><kbd>B</kbd> + <kbd>LS ↑↓</kbd></span>
+                <span class="pad-guide-action">CLAW PITCH</span>
+              </div>
+              <div class="pad-guide-item" id="guide_base">
+                <span class="pad-guide-keys"><kbd>LS ←→</kbd> / <kbd>R2</kbd></span>
+                <span class="pad-guide-action">STEER BASE</span>
+              </div>
+              <div class="pad-guide-item" id="guide_home">
+                <span class="pad-guide-keys"><kbd>START</kbd> / <kbd>SEL</kbd></span>
+                <span class="pad-guide-action">HOME (90° ALL)</span>
+              </div>
+              <div class="pad-guide-item" id="guide_sens">
+                <span class="pad-guide-keys"><kbd>▲</kbd> / <kbd>▼</kbd> DPAD</span>
+                <span class="pad-guide-action">SENSITIVITY</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MOUSE TRACKING HUD OVERLAY (Shown when mouse tracking mode is active) -->
+        <div id="mouseTrackHud" class="mouse-track-hud" style="display:none;">
+          <div class="mouse-reticle" id="mouseReticle"></div>
+          <div class="mouse-hint">
+            <span>X: BASE</span>
+            <span>Y: SHOULDER</span>
+            <span>WHEEL: ELBOW</span>
+            <span>CLICK: GRIPPER</span>
+            <span>SHIFT+WHEEL: CLAW</span>
+          </div>
+        </div>
+
+      </div><!-- /center-stage -->
+
+      <!-- Telemetry strip -->
+      <div class="telem-strip">
+        <span id="fkCoordsText">FK: (0.0, 10.0 cm)</span>
+        <span id="livePacketPreview" class="mono">TX: 90,90,90,90,90</span>
+        <span id="latencyVal">LATENCY: —</span>
+      </div>
+
+    </section>
+
+    <!-- RIGHT COLUMN -->
+    <aside class="col-right">
+
+      <button id="btnExportPoses" class="solid-btn full-w">EXPORT POSITIONS</button>
+      <button id="btnImportPoses" class="solid-btn full-w">IMPORT POSITIONS</button>
+      <input id="importFileInput" type="file" accept=".json" style="display:none">
+      <button id="btnResetAll" class="solid-btn full-w">RESET POSITIONS</button>
+
+      <div class="col-divider"></div>
+
+      <!-- Quick Axis Invert + TX preview -->
+      <div class="right-box">
+        <div class="right-box-header">
+          <span>AXIS INVERT</span>
+          <span class="muted-sm">QUICK TOGGLE</span>
+        </div>
+        <div class="invert-grid">
+          <label class="inv-row"><input type="checkbox" id="invert_base" class="inv-cb"><span>BASE</span></label>
+          <label class="inv-row"><input type="checkbox" id="invert_shoulder"
+              class="inv-cb"><span>SHOULDER</span></label>
+          <label class="inv-row"><input type="checkbox" id="invert_elbow" class="inv-cb"><span>ELBOW</span></label>
+          <label class="inv-row"><input type="checkbox" id="invert_claw" class="inv-cb"><span>CLAW</span></label>
+          <label class="inv-row"><input type="checkbox" id="invert_gripper" class="inv-cb"><span>GRIPPER</span></label>
+        </div>
+        <div class="tx-row">
+          <span class="muted-sm">TX PACKET:</span>
+          <span id="txPacketPreview" class="mono bold">90,90,90,90,90</span>
+        </div>
+      </div>
+
+      <!-- Home + Enable -->
+      <button id="btnHome" class="outline-btn full-w">HOME (90° ALL)</button>
+      <button id="btnEnableServos" class="outline-btn full-w">ENABLE SERVOS</button>
+
+    </aside>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="app-footer">
+    <span class="mono muted-sm">5-DOF ESP32 TELEOPERATION // WI-FI HTTP REST // AI VISION &amp; MOUSE TRACKING</span>
+    <span class="footer-brand">T E L E A R M &nbsp;&nbsp; S T U D I O</span>
+  </footer>
+
+  <!-- ═══════════════════════════════════════════════════
+       SETTINGS MODAL — per-servo sensitivity, inversion, limits
+       ═══════════════════════════════════════════════════ -->
+  <div id="settingsModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true"
+    aria-label="Servo Settings">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">SERVO SETTINGS</h2>
+          <p class="modal-sub">Per-servo sensitivity (0.25× – 4.0×), axis inversion &amp; degree limits</p>
+        </div>
+        <button id="btnCloseSettings" class="solid-btn">CLOSE</button>
+      </div>
+      <div class="modal-body" id="settingsRows">
+        <!-- Dynamically populated by app.js -->
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js?v=2.12"></script>
+</body>
+
+</html>
